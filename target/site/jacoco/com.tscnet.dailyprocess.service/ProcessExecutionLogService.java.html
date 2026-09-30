@@ -1,0 +1,336 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProcessExecutionLogService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">TSCNET Daily Process</a> &gt; <a href="index.source.html" class="el_package">com.tscnet.dailyprocess.service</a> &gt; <span class="el_source">ProcessExecutionLogService.java</span></div><h1>ProcessExecutionLogService.java</h1><pre class="source lang-java linenums">package com.tscnet.dailyprocess.service;
+
+import com.tscnet.dailyprocess.dto.ProcessExecutionLogDTO;
+import com.tscnet.dailyprocess.dto.ProcessFileLogDTO;
+import com.tscnet.dailyprocess.dto.ProcurementAssessmentDTO;
+import com.tscnet.dailyprocess.dto.ProcurementOfferDTO;
+import com.tscnet.dailyprocess.event.OperatorAlertEvent;
+import com.tscnet.dailyprocess.event.ProcessExecutionNotificationEvent;
+import com.tscnet.dailyprocess.exception.NoXmlFileException;
+import com.tscnet.dailyprocess.model.*;
+import com.tscnet.dailyprocess.model.xmlelement.BalancingMarketDocument;
+import com.tscnet.dailyprocess.repository.ProcessExecutionLogRepository;
+import com.tscnet.dailyprocess.validator.XmlValidationResult;
+import com.tscnet.dailyprocess.validator.XmlValidator;
+import jakarta.xml.bind.JAXBContext;
+import jakarta.xml.bind.Unmarshaller;
+import lombok.RequiredArgsConstructor;
+import lombok.SneakyThrows;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.sshd.sftp.client.SftpClient;
+import org.springframework.integration.file.remote.session.Session;
+import org.springframework.integration.sftp.session.SftpRemoteFileTemplate;
+import org.springframework.stereotype.Service;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+
+import static com.tscnet.dailyprocess.service.NotificationService.TOPIC_OPERATOR_ALERTS;
+import static com.tscnet.dailyprocess.service.NotificationService.TOPIC_PROCUREMENT_NOTIFICATIONS;
+
+@Service
+<span class="fc" id="L41">@Slf4j</span>
+@RequiredArgsConstructor
+public class ProcessExecutionLogService {
+
+    private static final String FAILED = &quot;FAILED&quot;;
+    private static final String SUCCESS = &quot;SUCCESS&quot;;
+
+    private final SftpRemoteFileTemplate sftpRemoteFileTemplate;
+    private final XmlValidator xmlValidator;
+    private final ProcessExecutionLogRepository executionLogRepository;
+    private final ProcurementAssessmentService procurementAssessmentService;
+    private final ProcurementDataPersistenceService procurementDataPersistenceService;
+    private final NotificationService notificationService;
+    private final DateService dateService;
+
+    private static final String DIR_FILES_TO_PROCESS = &quot;filesToProcess&quot;;
+    private static final String DIR_ARCHIVE = &quot;archive&quot;;
+    private static final String DIR_ERROR = &quot;error&quot;;
+
+    public ProcessExecutionLogDTO executeProcess(InitiationType initiationType, LocalDate businessDate) {
+
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        if (!dateService.isBusinessDay(businessDate)) {</span>
+<span class="fc" id="L63">            log.info(&quot;Skipping SFTP XML processing for non-business day: {}&quot;, businessDate);</span>
+<span class="fc" id="L64">            return null;</span>
+        }
+
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        String initiatedBy = (initiationType == InitiationType.MANUAL) ? &quot;User&quot; : &quot;System&quot;;</span>
+<span class="fc" id="L68">        log.info(&quot;Starting SFTP XML file processing. InitiateType: {}, InitiatedBy: {}&quot;, initiationType, initiatedBy);</span>
+
+<span class="fc" id="L70">        ProcessExecutionLog executionLog = ProcessExecutionLog.builder()</span>
+<span class="fc" id="L71">                .initiationType(initiationType)</span>
+<span class="fc" id="L72">                .status(ExecutionStatus.IN_PROGRESS)</span>
+<span class="fc" id="L73">                .startTime(LocalDateTime.now())</span>
+<span class="fc" id="L74">                .businessDate(businessDate)</span>
+<span class="fc" id="L75">                .initiatedBy(initiatedBy)</span>
+<span class="fc" id="L76">                .build();</span>
+
+<span class="fc" id="L78">        executionLog = executionLogRepository.save(executionLog);</span>
+<span class="fc" id="L79">        ProcessExecutionLog currentLog = executionLog;</span>
+
+        try {
+<span class="fc" id="L82">            sftpRemoteFileTemplate.execute(session -&gt; {</span>
+<span class="fc" id="L83">                SftpClient.DirEntry[] files = session.list(DIR_FILES_TO_PROCESS);</span>
+<span class="fc" id="L84">                log.info(&quot;Retrieved Files: {}&quot;, files.length);</span>
+
+                // 1. Filter XML files
+<span class="fc" id="L87">                List&lt;SftpClient.DirEntry&gt; xmlFiles = Arrays.stream(files)</span>
+<span class="fc" id="L88">                        .filter(file -&gt; file.getFilename().toLowerCase().endsWith(&quot;.xml&quot;))</span>
+<span class="fc" id="L89">                        .toList();</span>
+
+                // 2. Check if no XML files exist and throw exception
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">                if (xmlFiles.isEmpty()) {</span>
+<span class="nc" id="L93">                    throw new NoXmlFileException(&quot;No XML files found in SFTP location for processing.&quot;);</span>
+                }
+
+                // 3. Process XML files
+<span class="fc bfc" id="L97" title="All 2 branches covered.">                for (SftpClient.DirEntry file : xmlFiles) {</span>
+<span class="fc" id="L98">                    String fileName = file.getFilename();</span>
+<span class="fc" id="L99">                    String remoteFile = DIR_FILES_TO_PROCESS + &quot;/&quot; + fileName;</span>
+<span class="fc" id="L100">                    String archiveFile = DIR_ARCHIVE + &quot;/&quot; + fileName;</span>
+<span class="fc" id="L101">                    String errorFile = DIR_ERROR + &quot;/&quot; + fileName;</span>
+
+<span class="fc" id="L103">                    log.info(&quot;Processing file: {}&quot;, remoteFile);</span>
+
+<span class="fc" id="L105">                    InputStream inputStream = session.readRaw(remoteFile);</span>
+<span class="fc" id="L106">                    String xml = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);</span>
+
+<span class="fc" id="L108">                    XmlValidationResult validationResult = xmlValidator.validateXml(xml);</span>
+
+<span class="fc bfc" id="L110" title="All 2 branches covered.">                    if (validationResult.valid()) {</span>
+<span class="fc" id="L111">                        BalancingMarketDocument balancingMarketDocument = parseXml(xml);</span>
+<span class="fc" id="L112">                        List&lt;ProcurementOfferDTO&gt; procurementOffers = balancingMarketDocument.extractProcurementOffer();</span>
+<span class="fc" id="L113">                        ProcurementAssessmentDTO assessment = procurementAssessmentService.procurementAssessment(procurementOffers, businessDate);</span>
+
+<span class="fc bfc" id="L115" title="All 2 branches covered.">                        if (assessment.status() == AssessmentStatus.ACCEPT) {</span>
+<span class="fc" id="L116">                            procurementDataPersistenceService.persistProcessedData(procurementOffers, assessment, fileName);</span>
+<span class="fc" id="L117">                            safelyMoveFileViaStream(session, remoteFile, archiveFile, xml.getBytes(StandardCharsets.UTF_8));</span>
+<span class="fc" id="L118">                            log.info(&quot;File successfully moved to archive: {}&quot;, archiveFile);</span>
+<span class="fc" id="L119">                            recordFileLog(currentLog, fileName, SUCCESS, archiveFile, null);</span>
+                        } else {
+<span class="fc" id="L121">                            log.warn(&quot;Procurement assessment did not pass for {}. Status={}, reason={}&quot;, fileName, assessment.status(), assessment.reason());</span>
+<span class="fc" id="L122">                            safelyMoveFileViaStream(session, remoteFile, errorFile, xml.getBytes(StandardCharsets.UTF_8));</span>
+<span class="fc" id="L123">                            recordFileLog(currentLog, fileName, FAILED, errorFile, assessment.reason());</span>
+                        }
+<span class="fc" id="L125">                    } else {</span>
+<span class="fc" id="L126">                        log.warn(&quot;XML validation failed for file {}: {}&quot;, fileName, validationResult.errors());</span>
+<span class="fc" id="L127">                        safelyMoveFileViaStream(session, remoteFile, errorFile, xml.getBytes(StandardCharsets.UTF_8));</span>
+<span class="fc" id="L128">                        recordFileLog(currentLog, fileName, FAILED, errorFile, validationResult.errors().toString());</span>
+                    }
+<span class="fc" id="L130">                }</span>
+<span class="fc" id="L131">                return null;</span>
+            });
+<span class="nc" id="L133">        } catch (Exception ex) {</span>
+<span class="nc" id="L134">            Throwable cause = ex;</span>
+<span class="nc bnc" id="L135" title="All 4 branches missed.">            while (cause.getCause() != null &amp;&amp; !(cause instanceof NoXmlFileException)) {</span>
+<span class="nc" id="L136">                cause = cause.getCause();</span>
+            }
+
+<span class="nc bnc" id="L139" title="All 2 branches missed.">            String errorMessage = cause.getMessage() != null ? cause.getMessage() : ex.getMessage();</span>
+
+<span class="nc" id="L141">            currentLog.setStatus(ExecutionStatus.FAILED);</span>
+<span class="nc" id="L142">            currentLog.setEndTime(LocalDateTime.now());</span>
+<span class="nc" id="L143">            executionLogRepository.save(currentLog);</span>
+
+            // Notify operator via Kafka on exception/failure
+<span class="nc" id="L146">            notifyOnDutyOperator(currentLog.getId(), businessDate, errorMessage);</span>
+
+<span class="nc bnc" id="L148" title="All 2 branches missed.">            if (cause instanceof NoXmlFileException noXmlEx) {</span>
+<span class="nc" id="L149">                throw noXmlEx;</span>
+            }
+<span class="nc" id="L151">            throw ex;</span>
+<span class="fc" id="L152">        }</span>
+
+        // =========================================================================
+        // CALCULATE FILE COUNTS AND UPDATE STATUS AFTER SFTP LOOP FINISHES
+        // =========================================================================
+<span class="fc" id="L157">        int totalFiles = currentLog.getFileLogs().size();</span>
+<span class="fc" id="L158">        long failedCount = currentLog.getFileLogs().stream()</span>
+<span class="fc" id="L159">                .filter(f -&gt; FAILED.equals(f.getStatus()))</span>
+<span class="fc" id="L160">                .count();</span>
+<span class="fc" id="L161">        long successCount = totalFiles - failedCount;</span>
+
+<span class="fc" id="L163">        currentLog.setTotalFilesCount(totalFiles);</span>
+<span class="fc" id="L164">        currentLog.setProcessedFilesCount((int) successCount);</span>
+<span class="fc" id="L165">        currentLog.setFailedFilesCount((int) failedCount);</span>
+<span class="fc" id="L166">        currentLog.setEndTime(LocalDateTime.now());</span>
+
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        if (failedCount == 0) {</span>
+<span class="fc" id="L169">            currentLog.setStatus(ExecutionStatus.SUCCESS);</span>
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        } else if (successCount &gt; 0) {</span>
+<span class="nc" id="L171">            currentLog.setStatus(ExecutionStatus.PARTIAL_SUCCESS);</span>
+        } else {
+<span class="fc" id="L173">            currentLog.setStatus(ExecutionStatus.FAILED);</span>
+        }
+
+        // Save updated log to database with non-zero file counts
+<span class="fc" id="L177">        ProcessExecutionLog updatedLog = executionLogRepository.save(currentLog);</span>
+
+        // =========================================================================
+        // SEND KAFKA NOTIFICATIONS BASED ON FINAL EXECUTION STATUS
+        // =========================================================================
+<span class="pc bpc" id="L182" title="2 of 4 branches missed.">        switch (updatedLog.getStatus()) {</span>
+            case SUCCESS -&gt; {
+<span class="fc" id="L184">                notifySuccessExecution(updatedLog);</span>
+<span class="fc" id="L185">            }</span>
+            case PARTIAL_SUCCESS -&gt; {
+<span class="nc" id="L187">                notifySuccessExecution(updatedLog);</span>
+<span class="nc" id="L188">                notifyOnDutyOperator(</span>
+<span class="nc" id="L189">                        updatedLog.getId(),</span>
+                        businessDate,
+<span class="nc" id="L191">                        String.format(&quot;Process execution completed with PARTIAL_SUCCESS. Processed: %d/%d, Failed: %d/%d&quot;,</span>
+<span class="nc" id="L192">                                successCount, totalFiles, failedCount, totalFiles)</span>
+                );
+<span class="nc" id="L194">            }</span>
+            case FAILED -&gt; {
+<span class="fc" id="L196">                notifyOnDutyOperator(</span>
+<span class="fc" id="L197">                        updatedLog.getId(),</span>
+                        businessDate,
+<span class="fc" id="L199">                        String.format(&quot;Process execution FAILED completely. Failed files: %d/%d&quot;,</span>
+<span class="fc" id="L200">                                failedCount, totalFiles)</span>
+                );
+<span class="fc" id="L202">            }</span>
+<span class="nc" id="L203">            default -&gt; log.warn(&quot;Unhandled execution status: {}&quot;, updatedLog.getStatus());</span>
+        }
+
+<span class="fc" id="L206">        return mapToProcessExecutionLogDTO(updatedLog);</span>
+    }
+
+    private void notifySuccessExecution(ProcessExecutionLog executionLog) {
+<span class="fc" id="L210">        ProcessExecutionNotificationEvent event = new ProcessExecutionNotificationEvent(</span>
+<span class="fc" id="L211">                executionLog.getId(),</span>
+<span class="fc" id="L212">                executionLog.getBusinessDate(),</span>
+<span class="fc" id="L213">                executionLog.getInitiationType(),</span>
+<span class="fc" id="L214">                executionLog.getStatus(),</span>
+<span class="fc" id="L215">                executionLog.getTotalFilesCount(),</span>
+<span class="fc" id="L216">                executionLog.getProcessedFilesCount(),</span>
+<span class="fc" id="L217">                executionLog.getFailedFilesCount(),</span>
+<span class="fc" id="L218">                executionLog.getInitiatedBy(),</span>
+<span class="fc" id="L219">                Instant.now()</span>
+        );
+
+<span class="fc" id="L222">        notificationService.sendNotificationEvent(</span>
+                TOPIC_PROCUREMENT_NOTIFICATIONS,
+<span class="fc" id="L224">                String.valueOf(executionLog.getId()),</span>
+                event
+        );
+<span class="fc" id="L227">        log.info(&quot;Process execution notification [Status={}] published to Kafka for Execution ID: {}&quot;,</span>
+<span class="fc" id="L228">                executionLog.getStatus(), executionLog.getId());</span>
+<span class="fc" id="L229">    }</span>
+
+    private void notifyOnDutyOperator(Long executionId, LocalDate businessDate, String errorMessage) {
+<span class="fc" id="L232">        OperatorAlertEvent alert = new OperatorAlertEvent(</span>
+                executionId,
+                businessDate,
+                errorMessage,
+<span class="fc" id="L236">                Instant.now()</span>
+        );
+<span class="fc" id="L238">        notificationService.sendNotificationEvent(TOPIC_OPERATOR_ALERTS, String.valueOf(executionId), alert);</span>
+<span class="fc" id="L239">        log.warn(&quot;Operator alert notification published to Kafka for Execution ID: {}&quot;, executionId);</span>
+<span class="fc" id="L240">    }</span>
+
+    public List&lt;ProcessExecutionLogDTO&gt; findAllFailedProcess() {
+<span class="fc" id="L243">        List&lt;ExecutionStatus&gt; targetStatuses = List.of(ExecutionStatus.FAILED, ExecutionStatus.PARTIAL_SUCCESS);</span>
+
+<span class="fc" id="L245">        return executionLogRepository.findByStatusIn(targetStatuses)</span>
+<span class="fc" id="L246">                .stream()</span>
+<span class="fc" id="L247">                .map(this::mapToProcessExecutionLogWithFailedFilesOnly)</span>
+<span class="fc" id="L248">                .toList();</span>
+    }
+
+    public Optional&lt;ProcessExecutionLogDTO&gt; findLatestByBusinessDate(LocalDate businessDate) {
+<span class="fc" id="L252">        return executionLogRepository.findFirstByBusinessDateOrderByStartTimeDesc(businessDate)</span>
+<span class="fc" id="L253">                .map(this::mapToProcessExecutionLogDTO);</span>
+    }
+
+    private ProcessExecutionLogDTO mapToProcessExecutionLogWithFailedFilesOnly(ProcessExecutionLog entity) {
+<span class="fc" id="L257">        List&lt;ProcessFileLogDTO&gt; failedFileLogs = entity.getFileLogs().stream()</span>
+<span class="fc" id="L258">                .filter(fileLog -&gt; FAILED.equals(fileLog.getStatus()))</span>
+<span class="fc" id="L259">                .map(this::mapToProcessFileLogDTO)</span>
+<span class="fc" id="L260">                .toList();</span>
+
+<span class="fc" id="L262">        return ProcessExecutionLogDTO.builder()</span>
+<span class="fc" id="L263">                .id(entity.getId())</span>
+<span class="fc" id="L264">                .initiationType(entity.getInitiationType())</span>
+<span class="fc" id="L265">                .status(entity.getStatus())</span>
+<span class="fc" id="L266">                .startTime(entity.getStartTime())</span>
+<span class="fc" id="L267">                .endTime(entity.getEndTime())</span>
+<span class="fc" id="L268">                .totalFilesCount(entity.getTotalFilesCount())</span>
+<span class="fc" id="L269">                .processedFilesCount(entity.getProcessedFilesCount())</span>
+<span class="fc" id="L270">                .failedFilesCount(entity.getFailedFilesCount())</span>
+<span class="fc" id="L271">                .triggeredBy(entity.getInitiatedBy())</span>
+<span class="fc" id="L272">                .fileLogs(failedFileLogs)</span>
+<span class="fc" id="L273">                .build();</span>
+    }
+
+    private ProcessExecutionLogDTO mapToProcessExecutionLogDTO(ProcessExecutionLog entity) {
+<span class="fc" id="L277">        return ProcessExecutionLogDTO.builder()</span>
+<span class="fc" id="L278">                .id(entity.getId())</span>
+<span class="fc" id="L279">                .initiationType(entity.getInitiationType())</span>
+<span class="fc" id="L280">                .status(entity.getStatus())</span>
+<span class="fc" id="L281">                .startTime(entity.getStartTime())</span>
+<span class="fc" id="L282">                .endTime(entity.getEndTime())</span>
+<span class="fc" id="L283">                .totalFilesCount(entity.getTotalFilesCount())</span>
+<span class="fc" id="L284">                .processedFilesCount(entity.getProcessedFilesCount())</span>
+<span class="fc" id="L285">                .failedFilesCount(entity.getFailedFilesCount())</span>
+<span class="fc" id="L286">                .triggeredBy(entity.getInitiatedBy())</span>
+<span class="fc" id="L287">                .fileLogs(entity.getFileLogs().stream().map(this::mapToProcessFileLogDTO).toList())</span>
+<span class="fc" id="L288">                .build();</span>
+    }
+
+    private ProcessFileLogDTO mapToProcessFileLogDTO(ProcessFileLog entity) {
+<span class="fc" id="L292">        return ProcessFileLogDTO.builder()</span>
+<span class="fc" id="L293">                .id(entity.getId())</span>
+<span class="fc" id="L294">                .fileName(entity.getFileName())</span>
+<span class="fc" id="L295">                .status(entity.getStatus())</span>
+<span class="fc" id="L296">                .errorMessage(entity.getErrorMessage())</span>
+<span class="fc" id="L297">                .build();</span>
+    }
+
+    private void recordFileLog(ProcessExecutionLog executionLog, String fileName, String status, String destPath, String error) {
+<span class="fc" id="L301">        ProcessFileLog fileLog = ProcessFileLog.builder()</span>
+<span class="fc" id="L302">                .fileName(fileName)</span>
+<span class="fc" id="L303">                .status(status)</span>
+<span class="fc" id="L304">                .destinationPath(destPath)</span>
+<span class="fc" id="L305">                .errorMessage(error)</span>
+<span class="fc" id="L306">                .processedAt(LocalDateTime.now())</span>
+<span class="fc" id="L307">                .build();</span>
+
+<span class="fc" id="L309">        executionLog.addFileLog(fileLog);</span>
+<span class="fc" id="L310">    }</span>
+
+<span class="nc" id="L312">    @SneakyThrows</span>
+    private BalancingMarketDocument parseXml(String xml) {
+<span class="fc" id="L314">        JAXBContext context = JAXBContext.newInstance(BalancingMarketDocument.class);</span>
+<span class="fc" id="L315">        Unmarshaller unmarshaller = context.createUnmarshaller();</span>
+<span class="fc" id="L316">        return (BalancingMarketDocument) unmarshaller.unmarshal(new StringReader(xml));</span>
+    }
+
+    private void safelyMoveFileViaStream(Session&lt;?&gt; session, String sourcePath, String destPath, byte[] content) throws IOException {
+<span class="pc bpc" id="L320" title="1 of 2 branches missed.">        if (session.exists(destPath)) {</span>
+<span class="nc" id="L321">            session.remove(destPath);</span>
+        }
+
+<span class="fc" id="L324">        InputStream in = new ByteArrayInputStream(content);</span>
+<span class="fc" id="L325">        session.write(in, destPath);</span>
+<span class="fc" id="L326">        session.remove(sourcePath);</span>
+<span class="fc" id="L327">    }</span>
+
+    public List&lt;ProcessExecutionLogDTO&gt; findAllProcessLogs() {
+<span class="nc" id="L330">        return executionLogRepository.findAll()</span>
+<span class="nc" id="L331">                .stream()</span>
+<span class="nc" id="L332">                .map(this::mapToProcessExecutionLogDTO)</span>
+<span class="nc" id="L333">                .toList();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

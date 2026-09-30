@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BalancingMarketDocument.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">TSCNET Daily Process</a> &gt; <a href="index.source.html" class="el_package">com.tscnet.dailyprocess.model.xmlelement</a> &gt; <span class="el_source">BalancingMarketDocument.java</span></div><h1>BalancingMarketDocument.java</h1><pre class="source lang-java linenums">package com.tscnet.dailyprocess.model.xmlelement;
+
+import com.tscnet.dailyprocess.dto.ProcurementOfferDTO;
+import jakarta.xml.bind.annotation.XmlAccessType;
+import jakarta.xml.bind.annotation.XmlAccessorType;
+import jakarta.xml.bind.annotation.XmlElement;
+import jakarta.xml.bind.annotation.XmlRootElement;
+import lombok.Data;
+import lombok.ToString;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Objects;
+
+@XmlRootElement(name = &quot;Balancing_MarketDocument&quot;, namespace = &quot;urn:iec62325.351:tc57wg16:451-6:balancingdocument:4:4&quot;)
+@XmlAccessorType(XmlAccessType.FIELD)
+@Data
+@ToString
+public class BalancingMarketDocument {
+
+    private static final String NAMESPACE = &quot;urn:iec62325.351:tc57wg16:451-6:balancingdocument:4:4&quot;;
+
+    @XmlElement(namespace = NAMESPACE)
+    private String mRID;
+
+    @XmlElement(namespace = NAMESPACE)
+    private int revisionNumber;
+
+    @XmlElement(namespace = NAMESPACE)
+    private String type;
+
+    @XmlElement(name = &quot;TimeSeries&quot;, namespace = NAMESPACE)
+    private List&lt;TimeSeries&gt; timeSeries;
+
+    public List&lt;ProcurementOfferDTO&gt; extractProcurementOffer() {
+<span class="pc bpc" id="L37" title="3 of 4 branches missed.">        if (timeSeries == null || timeSeries.isEmpty()) {</span>
+<span class="fc" id="L38">            return List.of();</span>
+        }
+
+<span class="nc" id="L41">        return timeSeries.stream()</span>
+<span class="nc" id="L42">                .filter(Objects::nonNull)</span>
+<span class="nc" id="L43">                .map(this::toProcurementOfferDTO)</span>
+<span class="nc" id="L44">                .filter(Objects::nonNull)</span>
+<span class="nc" id="L45">                .toList();</span>
+    }
+
+    private ProcurementOfferDTO toProcurementOfferDTO(TimeSeries ts) {
+<span class="nc bnc" id="L49" title="All 6 branches missed.">        if (ts.getPeriod() == null || ts.getPeriod().getPoints() == null || ts.getPeriod().getPoints().isEmpty()) {</span>
+<span class="nc" id="L50">            return null;</span>
+        }
+
+<span class="nc" id="L53">        List&lt;TimeSeries.Point&gt; points = ts.getPeriod().getPoints().stream()</span>
+<span class="nc" id="L54">                .filter(Objects::nonNull)</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">                .filter(p -&gt; p.getQuantity() != null)</span>
+<span class="nc" id="L56">                .toList();</span>
+
+<span class="nc bnc" id="L58" title="All 2 branches missed.">        if (points.isEmpty()) {</span>
+<span class="nc" id="L59">            return null;</span>
+        }
+
+        // 1. Calculate raw sum of point quantities (MW)
+<span class="nc" id="L63">        BigDecimal rawMwSum = points.stream()</span>
+<span class="nc" id="L64">                .map(TimeSeries.Point::getQuantity)</span>
+<span class="nc" id="L65">                .reduce(BigDecimal.ZERO, BigDecimal::add);</span>
+
+        // 2. Convert MW to MWh for 15-minute intervals (PT15M)
+<span class="nc" id="L68">        String resolution = ts.getPeriod().getResolution();</span>
+<span class="nc bnc" id="L69" title="All 2 branches missed.">        BigDecimal offerQuantity = &quot;PT15M&quot;.equalsIgnoreCase(resolution)</span>
+<span class="nc" id="L70">                ? rawMwSum.divide(BigDecimal.valueOf(4), 4, RoundingMode.HALF_UP)</span>
+<span class="nc" id="L71">                : rawMwSum;</span>
+
+        // 3. Calculate weighted average price = SUM(quantity * price) / SUM(quantity)
+<span class="nc" id="L74">        BigDecimal weightedPriceTotal = points.stream()</span>
+<span class="nc" id="L75">                .map(p -&gt; {</span>
+<span class="nc" id="L76">                    BigDecimal qty = p.getQuantity();</span>
+<span class="nc bnc" id="L77" title="All 2 branches missed.">                    BigDecimal price = p.getProcurementPrice() != null ? p.getProcurementPrice() : BigDecimal.ZERO;</span>
+<span class="nc" id="L78">                    return qty.multiply(price);</span>
+                })
+<span class="nc" id="L80">                .reduce(BigDecimal.ZERO, BigDecimal::add);</span>
+
+<span class="nc bnc" id="L82" title="All 2 branches missed.">        BigDecimal weightedPrice = rawMwSum.compareTo(BigDecimal.ZERO) &gt; 0</span>
+<span class="nc" id="L83">                ? weightedPriceTotal.divide(rawMwSum, 4, RoundingMode.HALF_UP)</span>
+<span class="nc" id="L84">                : BigDecimal.ZERO;</span>
+
+        // Extract metadata from first valid point
+<span class="nc" id="L87">        TimeSeries.Point firstPoint = points.get(0);</span>
+
+<span class="nc" id="L89">        return new ProcurementOfferDTO(</span>
+<span class="nc" id="L90">                ts.getMRID(),</span>
+<span class="nc" id="L91">                ts.getBusinessType(),</span>
+<span class="nc" id="L92">                ts.getMarketAgreementType(),</span>
+<span class="nc" id="L93">                ts.getOriginalMarketProductType(),</span>
+<span class="nc" id="L94">                ts.getPsrType(),</span>
+<span class="nc" id="L95">                ts.getFlowDirection(),</span>
+<span class="nc" id="L96">                ts.getCurrencyUnit(),</span>
+<span class="nc" id="L97">                ts.getQuantityMeasureUnit(),</span>
+<span class="nc" id="L98">                firstPoint.getPosition(),</span>
+                offerQuantity,
+                weightedPrice,
+<span class="nc" id="L101">                firstPoint.getImbalancePriceCategory()</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

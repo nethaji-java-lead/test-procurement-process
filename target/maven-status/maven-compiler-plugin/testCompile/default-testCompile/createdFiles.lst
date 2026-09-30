@@ -1,0 +1,5 @@
+com/tscnet/dailyprocess/service/NotificationServiceTest.class
+com/tscnet/dailyprocess/service/DateServiceTest.class
+com/tscnet/dailyprocess/service/ProcurementDataPersistenceServiceTest.class
+com/tscnet/dailyprocess/service/ProcessExecutionLogServiceTest.class
+com/tscnet/dailyprocess/service/ProcurementAssessmentServiceTest.class

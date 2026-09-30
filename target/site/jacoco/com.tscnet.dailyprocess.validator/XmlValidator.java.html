@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>XmlValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">TSCNET Daily Process</a> &gt; <a href="index.source.html" class="el_package">com.tscnet.dailyprocess.validator</a> &gt; <span class="el_source">XmlValidator.java</span></div><h1>XmlValidator.java</h1><pre class="source lang-java linenums">package com.tscnet.dailyprocess.validator;
+
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Service;
+import org.xml.sax.SAXException;
+import org.xml.sax.SAXParseException;
+
+import javax.xml.XMLConstants;
+import javax.xml.transform.stream.StreamSource;
+import javax.xml.validation.Schema;
+import javax.xml.validation.SchemaFactory;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+<span class="nc" id="L18">public class XmlValidator {</span>
+
+    private static final String XSD_FILE =
+            &quot;xsd/balancing_market_document.xsd&quot;;
+
+    /**
+     * Validates XML against the configured XSD.
+     *
+     * @param xml XML content
+     * @return validation result containing valid/invalid status and errors
+     */
+    public XmlValidationResult validateXml(String xml) {
+
+<span class="nc" id="L31">        List&lt;String&gt; errors = new ArrayList&lt;&gt;();</span>
+
+        try {
+            // Load XSD from classpath
+<span class="nc" id="L35">            ClassPathResource xsdResource =</span>
+                    new ClassPathResource(XSD_FILE);
+
+<span class="nc bnc" id="L38" title="All 2 branches missed.">            if (!xsdResource.exists()) {</span>
+<span class="nc" id="L39">                errors.add(&quot;XSD file not found: &quot; + XSD_FILE);</span>
+<span class="nc" id="L40">                return new XmlValidationResult(false, errors);</span>
+            }
+
+            // Create SchemaFactory
+<span class="nc" id="L44">            SchemaFactory schemaFactory =</span>
+<span class="nc" id="L45">                    SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);</span>
+
+            // Secure XML processing
+<span class="nc" id="L48">            schemaFactory.setProperty(</span>
+                    XMLConstants.ACCESS_EXTERNAL_DTD,
+                    &quot;&quot;
+            );
+
+<span class="nc" id="L53">            schemaFactory.setProperty(</span>
+                    XMLConstants.ACCESS_EXTERNAL_SCHEMA,
+                    &quot;&quot;
+            );
+
+            // Load XSD
+            Schema schema;
+
+<span class="nc" id="L61">            try (InputStream xsdInputStream = xsdResource.getInputStream()) {</span>
+
+<span class="nc" id="L63">                schema = schemaFactory.newSchema(</span>
+                        new StreamSource(xsdInputStream)
+                );
+            }
+
+            // Create validator
+<span class="nc" id="L69">            var validator = schema.newValidator();</span>
+
+            // Validate XML
+<span class="nc" id="L72">            validator.validate(</span>
+                    new StreamSource(
+                            new java.io.StringReader(xml)
+                    )
+            );
+
+<span class="nc" id="L78">        } catch (SAXException e) {</span>
+<span class="nc" id="L79">            errors.add(&quot;XSD validation error: &quot; + e.getMessage());</span>
+<span class="nc" id="L80">        } catch (IOException e) {</span>
+<span class="nc" id="L81">            errors.add(&quot;Unable to read XSD/XML: &quot; + e.getMessage());</span>
+<span class="nc" id="L82">        }</span>
+
+<span class="nc" id="L84">        return new XmlValidationResult(</span>
+<span class="nc" id="L85">                errors.isEmpty(),</span>
+                errors
+        );
+    }
+
+    private String formatError(
+            String type,
+            SAXParseException exception) {
+
+<span class="nc" id="L94">        return String.format(</span>
+                &quot;%s at line %d, column %d: %s&quot;,
+                type,
+<span class="nc" id="L97">                exception.getLineNumber(),</span>
+<span class="nc" id="L98">                exception.getColumnNumber(),</span>
+<span class="nc" id="L99">                exception.getMessage()</span>
+        );
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

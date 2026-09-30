@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TimeSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">TSCNET Daily Process</a> &gt; <a href="index.source.html" class="el_package">com.tscnet.dailyprocess.model.xmlelement</a> &gt; <span class="el_source">TimeSeries.java</span></div><h1>TimeSeries.java</h1><pre class="source lang-java linenums">package com.tscnet.dailyprocess.model.xmlelement;
+
+import jakarta.xml.bind.annotation.XmlAccessType;
+import jakarta.xml.bind.annotation.XmlAccessorType;
+import jakarta.xml.bind.annotation.XmlElement;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Getter
+@Setter
+@ToString
+@XmlAccessorType(XmlAccessType.FIELD)
+<span class="nc" id="L17">public class TimeSeries {</span>
+
+    private static final String NAMESPACE =
+            &quot;urn:iec62325.351:tc57wg16:451-6:balancingdocument:4:4&quot;;
+
+    @XmlElement(name = &quot;mRID&quot;, namespace = NAMESPACE)
+    private String mRID;
+
+    @XmlElement(name = &quot;businessType&quot;, namespace = NAMESPACE)
+    private String businessType;
+
+    @XmlElement(name = &quot;type_MarketAgreement.type&quot;, namespace = NAMESPACE)
+    private String marketAgreementType;
+
+    @XmlElement(name = &quot;original_MarketProduct.marketProductType&quot;, namespace = NAMESPACE)
+    private String originalMarketProductType;
+
+    @XmlElement(name = &quot;mktPSRType.psrType&quot;, namespace = NAMESPACE)
+    private String psrType;
+
+    @XmlElement(name = &quot;flowDirection.direction&quot;, namespace = NAMESPACE)
+    private String flowDirection;
+
+    @XmlElement(name = &quot;currency_Unit.name&quot;, namespace = NAMESPACE)
+    private String currencyUnit;
+
+    @XmlElement(name = &quot;quantity_Measure_Unit.name&quot;, namespace = NAMESPACE)
+    private String quantityMeasureUnit;
+
+    @XmlElement(name = &quot;curveType&quot;, namespace = NAMESPACE)
+    private String curveType;
+
+    @XmlElement(name = &quot;Period&quot;, namespace = NAMESPACE)
+    private Period period;
+
+
+    @Getter
+    @Setter
+    @ToString
+    @XmlAccessorType(XmlAccessType.FIELD)
+<span class="nc" id="L57">    public static class Period {</span>
+
+        @XmlElement(name = &quot;resolution&quot;, namespace = NAMESPACE)
+        private String resolution;
+
+        @XmlElement(name = &quot;Point&quot;, namespace = NAMESPACE)
+        private List&lt;Point&gt; points;
+    }
+
+
+    @Getter
+    @Setter
+    @ToString
+    @XmlAccessorType(XmlAccessType.FIELD)
+<span class="nc" id="L71">    public static class Point {</span>
+
+        @XmlElement(name = &quot;position&quot;, namespace = NAMESPACE)
+        private int position;
+
+        @XmlElement(name = &quot;quantity&quot;, namespace = NAMESPACE)
+        private BigDecimal quantity;
+
+        @XmlElement(name = &quot;procurement_Price.amount&quot;, namespace = NAMESPACE)
+        private BigDecimal procurementPrice;
+
+        @XmlElement(name = &quot;imbalance_Price.category&quot;, namespace = NAMESPACE)
+        private String imbalancePriceCategory;
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

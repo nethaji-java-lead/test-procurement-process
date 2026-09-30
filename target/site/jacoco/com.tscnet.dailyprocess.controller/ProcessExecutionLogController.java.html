@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProcessExecutionLogController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">TSCNET Daily Process</a> &gt; <a href="index.source.html" class="el_package">com.tscnet.dailyprocess.controller</a> &gt; <span class="el_source">ProcessExecutionLogController.java</span></div><h1>ProcessExecutionLogController.java</h1><pre class="source lang-java linenums">package com.tscnet.dailyprocess.controller;
+
+import com.tscnet.dailyprocess.dto.ProcessExecutionLogDTO;
+import com.tscnet.dailyprocess.dto.ProcurementAssessmentDTO;
+import com.tscnet.dailyprocess.dto.ProcurementOfferDTO;
+import com.tscnet.dailyprocess.exception.NonBusinessDayException;
+import com.tscnet.dailyprocess.model.InitiationType;
+import com.tscnet.dailyprocess.service.DateService;
+import com.tscnet.dailyprocess.service.ProcessExecutionLogService;
+import com.tscnet.dailyprocess.service.ProcurementAssessmentService;
+import com.tscnet.dailyprocess.service.ProcurementOfferService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping(&quot;/api/process&quot;)
+<span class="nc" id="L22">@Slf4j</span>
+@RequiredArgsConstructor
+public class ProcessExecutionLogController {
+
+    private final ProcessExecutionLogService processExecutionLogService;
+    private final DateService dateService;
+    private final ProcurementAssessmentService procurementAssessmentService;
+    private final ProcurementOfferService procurementOfferService;
+
+    // Trigger process execution strictly through ProcessExecutionLogService
+    @PostMapping(&quot;/trigger&quot;)
+    public ResponseEntity&lt;ProcessExecutionLogDTO&gt; triggerManualProcessing(
+            @RequestParam(required = false) LocalDate businessDate) throws NonBusinessDayException {
+<span class="nc" id="L35">        LocalDate targetDate = validateAndGetBusinessDate(businessDate);</span>
+<span class="nc" id="L36">        ProcessExecutionLogDTO result = processExecutionLogService.executeProcess(InitiationType.MANUAL, targetDate);</span>
+<span class="nc" id="L37">        return ResponseEntity.ok(result);</span>
+    }
+
+    // Screen 1: Fetch all execution logs
+    @GetMapping(&quot;/logs&quot;)
+    public ResponseEntity&lt;List&lt;ProcessExecutionLogDTO&gt;&gt; getAllExecutionLogs() {
+<span class="nc" id="L43">        return ResponseEntity.ok(processExecutionLogService.findAllProcessLogs());</span>
+    }
+
+    @GetMapping(&quot;/failed&quot;)
+    public ResponseEntity&lt;List&lt;ProcessExecutionLogDTO&gt;&gt; getListOfFailedProcess() {
+<span class="nc" id="L48">        return ResponseEntity.ok(processExecutionLogService.findAllFailedProcess());</span>
+    }
+
+    @GetMapping(&quot;/latest&quot;)
+    public ResponseEntity&lt;ProcessExecutionLogDTO&gt; getLatestProcessExecution(
+            @RequestParam(required = false) LocalDate businessDate) throws NonBusinessDayException {
+<span class="nc" id="L54">        LocalDate targetDate = validateAndGetBusinessDate(businessDate);</span>
+<span class="nc" id="L55">        return processExecutionLogService.findLatestByBusinessDate(targetDate)</span>
+<span class="nc" id="L56">                .map(ResponseEntity::ok)</span>
+<span class="nc" id="L57">                .orElseGet(() -&gt; ResponseEntity.notFound().build());</span>
+    }
+
+    // Screen 2: Data view for Procurements &amp; Offers
+    @GetMapping(&quot;/procurement&quot;)
+    public ResponseEntity&lt;List&lt;ProcurementAssessmentDTO&gt;&gt; getProcurements(
+            @RequestParam(required = false) LocalDate businessDate) {
+<span class="nc bnc" id="L64" title="All 2 branches missed.">        LocalDate targetDate = (businessDate != null) ? businessDate : LocalDate.now();</span>
+<span class="nc" id="L65">        return ResponseEntity.ok(procurementAssessmentService.findByBusinessDate(targetDate));</span>
+    }
+
+    @GetMapping(&quot;/offers&quot;)
+    public ResponseEntity&lt;List&lt;ProcurementOfferDTO&gt;&gt; getOffers(
+            @RequestParam(required = false) LocalDate businessDate) {
+<span class="nc bnc" id="L71" title="All 2 branches missed.">        LocalDate targetDate = (businessDate != null) ? businessDate : LocalDate.now();</span>
+<span class="nc" id="L72">        return ResponseEntity.ok(procurementOfferService.findByBusinessDate(targetDate));</span>
+    }
+
+    private LocalDate validateAndGetBusinessDate(LocalDate businessDate) throws NonBusinessDayException {
+<span class="nc bnc" id="L76" title="All 2 branches missed.">        LocalDate targetDate = (businessDate != null) ? businessDate : LocalDate.now();</span>
+<span class="nc bnc" id="L77" title="All 2 branches missed.">        if (!dateService.isBusinessDay(targetDate)) {</span>
+<span class="nc" id="L78">            throw new NonBusinessDayException(&quot;Non-business day specified: &quot; + targetDate);</span>
+        }
+<span class="nc" id="L80">        return targetDate;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
